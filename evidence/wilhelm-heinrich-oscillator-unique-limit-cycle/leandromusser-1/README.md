@@ -1,13 +1,13 @@
-# Wilhelm–Heinrich oscillator: a unique periodic orbit at an explicit rational parameter (certified)
+# Wilhelm–Heinrich oscillator: a unique periodic orbit on an explicit rational parameter box (certified)
 
 ## Result
 
 This is **partial progress** as the problem defines it: certified uniqueness on an explicit rational
-parameter set. It does not prove the statement for all κ.
+parameter box. It does not prove the statement for all κ.
 
-**Theorem.** Let κ1, …, κ5 > 0 with κ1 > κ4 and
+**Theorem.** Let κ1, …, κ5 > 0 with κ1 > κ4, and put k = κ1 − κ4. Suppose that
 
-  **κ3 = κ5 = (2/5)(κ1 − κ4)**   (κ2 > 0 arbitrary).
+  **κ3/k ∈ [1999/5000, 2001/5000] and κ5/k ∈ [1999/5000, 2001/5000]**   (κ2 > 0 arbitrary).
 
 Then κ1 − κ4 > κ3 + κ5, and the Wilhelm–Heinrich system
 
@@ -15,17 +15,18 @@ Then κ1 − κ4 > κ3 + κ5, and the Wilhelm–Heinrich system
 
 has **exactly one** nonconstant periodic orbit in the positive orthant. The orbit is hyperbolic and
 orbitally asymptotically stable. Its Poincaré map on {x = x*, ẋ > 0} is a contraction (in the
-∞-norm, with constant ≤ 0.7151) on a box that contains the orbit's crossing point.
+∞-norm, with constant ≤ 0.7952) on a box that contains the orbit's crossing point.
 
-An example is κ = (κ1, κ2, κ3, κ4, κ5) = (2, 1, 2/5, 1, 2/5). The theorem covers a 3-parameter family
-of κ: κ1, κ4 and κ2 are free, and κ3 and κ5 are then fixed.
+The set of such κ is a cone in R⁵ with nonempty interior (κ1, κ2, κ4 free, and κ3, κ5 in a band of relative
+width 10⁻³ around (2/5)k). Examples are κ = (κ1, κ2, κ3, κ4, κ5) = (2, 1, 2/5, 1, 2/5), which is the
+centre of the box, and (2, 1, 0.3999, 1, 0.4001).
 
-`run.py` proves this. On one core (Python 3.11, NumPy 2.2.6, mpmath 1.3.0) it takes about 3 minutes.
+`run.py` proves this. On one core (Python 3.11, NumPy 2.2.6, mpmath 1.3.0) it takes about 4.5 minutes.
 Progress goes to stderr, and the last line of stdout is `{"interval": ["1", "1"]}`, the number of
 periodic orbits. The claim is `claim.json` = `{"interval": ["1", "1"]}`.
 
-Non-rigorous float values, for orientation: the orbit crosses Σ (below) at (y, z) ≈ (0.285491,
-0.391147). Its period is ≈ 17.137 in the normalized time τ = (κ1 − κ4)t.
+Non-rigorous float values, for orientation: at b = c = 2/5 the orbit crosses Σ (below) at
+(y, z) ≈ (0.285491, 0.391147). Its period is ≈ 17.137 in the normalized time τ = (κ1 − κ4)t.
 
 ## 1. Reduction
 
@@ -39,8 +40,12 @@ gives the normalized system (H. Smith 2012, eq. (1.2))
   X′ = X(1 − Y),  Y′ = b(Z − Y),  Z′ = c(X − Z),  b = κ3/k, c = κ5/k,
 
 with equilibrium E = (1, 1, 1). Periodic orbits correspond one-to-one, and the regime
-κ1 − κ4 > κ3 + κ5 is b + c < 1. The theorem's κ are exactly those with **b = c = 2/5**, so everything
-below is for this one system.
+κ1 − κ4 > κ3 + κ5 is b + c < 1. The theorem's κ are exactly those with
+**(b, c) ∈ Π = [1999/5000, 2001/5000]²**, so everything below is for these systems. On Π, b + c ≤ 0.8004 < 1.
+
+In the computation, b and c are **state variables** with b′ = c′ = 0. Every set that is integrated
+carries the whole box Π as two extra affine directions. Therefore each enclosure holds for every fixed
+(b, c) ∈ Π, and the Lohner method tracks the dependence on (b, c) instead of wrapping it.
 
 The code integrates in two coordinate systems:
 
@@ -59,11 +64,16 @@ Let ρ = z/x and σ = y/x. Since 0 < y,
 * ρ′ = c(1 − ρ) − ρ(1 − y) > c − (1 + c)ρ;
 * σ′ = b(ρ − σ) − σ(1 − y) > bρ − (1 + b)σ.
 
-On a periodic orbit, at the minimum of ρ we have ρ′ = 0, so min ρ > ρ* = c/(1 + c) = 2/7. Then, at
-the minimum of σ, σ_min > bρ*/(1 + b) = σ* = bc/((1 + b)(1 + c)) = 4/49.
+On a periodic orbit, at the minimum of ρ we have ρ′ = 0, so min ρ > ρ* = c/(1 + c). Then, at
+the minimum of σ, σ_min > bρ*/(1 + b) = σ* = bc/((1 + b)(1 + c)). Both are increasing in b and c, so on
+Π they are at least their values at the corner b = c = 1999/5000: ρ* ≥ 1999/6999 and
+σ* ≥ 3996001/48986001 ≈ 0.0815743.
 
-At the maximum of x, y = 1, so max x < 1/σ* = M = 49/4. Since z = x at the maximum of z and y = z at
-the maximum of y, also z, y < M.
+At the maximum of x, y = 1, so max x < 1/σ* ≤ 48986001/3996001 ≈ 12.258756 < M = 12.2588. Since z = x at
+the maximum of z and y = z at the maximum of y, also z, y < M.
+
+`run.py` checks these constants in exact rational arithmetic (`fractions.Fraction`). It uses the lower
+edges 0.0815 ≤ 3996001/48986001 and 0.2856 ≤ 1999/6999 for the region Q below.
 
 ### 2.2 Order of events (a discrete Lyapunov function)
 
@@ -121,7 +131,7 @@ number 0 or ±1 around any point off the curve, so k = 1.
 
 exactly once per period. Its crossing point p_γ = (y, z) lies in
 
-  **Q = [σ*, 1] × [ρ*, 1]**,
+  **Q = [0.0815, 1] × [0.2856, 1]**,
 
 and p_γ is a fixed point of both maps below. Distinct orbits have distinct crossing points.
 
@@ -140,15 +150,16 @@ The orbit's own point also obeys the sign conditions and bounds at each intermed
 ### (a) The contraction box D
 
 D = [p1 − 0.003, p1 + 0.003] × [p2 − 0.003, p2 + 0.003], with p = (0.2854912920463335, 0.39114729059396225).
-The box is split into 4 × 4 pieces, and on each one the C¹ Lohner integrator encloses P and DP. The run
-checks two things:
+The box D × Π is split into 4 × 4 pieces in (y, z); each piece carries all of Π. On each piece the C¹
+Lohner integrator encloses P and its derivative with respect to (y, z, b, c). The run checks two things,
+for every (b, c) ∈ Π:
 
-* P(D) ⊂ [0.283511, 0.287485] × [0.389968, 0.392337], which lies in the interior of D;
-* ‖DP‖∞ ≤ 0.7151 on all of D.
+* P_{b,c}(D) ⊂ [0.283147, 0.287852] × [0.389489, 0.392814], which lies in the interior of D;
+* ‖∂P_{b,c}/∂(y, z)‖∞ ≤ 0.7952 on all of D.
 
-D is convex, so by the Banach fixed-point theorem P has exactly one fixed point in D. The fixed point
-is the crossing point of a periodic orbit. The eigenvalues of DP there lie in the disc of radius
-0.7151, so the orbit is hyperbolic and stable.
+D is convex, so for each (b, c) ∈ Π the Banach fixed-point theorem gives P_{b,c} exactly one fixed point
+in D. That fixed point is the crossing point of a periodic orbit. The eigenvalues of DP there lie in the
+disc of radius 0.7952, so the orbit is hyperbolic and stable.
 
 ### (b) The corner near E
 
@@ -159,8 +170,9 @@ The corner is C_E = [7/8, 1]². Each point (y, z) of the corner is written as E 
   are parametrized by s ∈ [0, 2]: for s ≤ 1, v = (0, −1, −s), and for s ≥ 1, v = (0, −(2 − s), −1).
 
 In the blown-up system, ε is constant, so a periodic orbit through E + εv must map v to itself. The run
-covers s × ε with 50 × 4 pieces, each of size 0.04 × 1/32. For each piece it encloses the blown-up
-composite F (legs v2 = 0 up, v3 = 0 down, v1 = 0 up) and checks one of two things:
+covers s × ε with 50 × 4 pieces, each of size 0.04 × 1/32 and each carrying all of Π. For each piece
+it encloses the blown-up composite F (legs v2 = 0 up, v3 = 0 down, v1 = 0 up) and checks one of two
+things:
 
 * the image is disjoint from the piece's (v2, v3)-box; or
 * a sign condition of §2.2 fails for every point at some leg.
@@ -174,8 +186,9 @@ outward by a definite factor. So the exclusion works uniformly down to ε = 0.
 The rest of Q \ (D ∪ C_E) is covered by an 8 × 8 grid of cells, which are subdivided adaptively. The
 subdivision trees are found offline and stored in `run.py`, and `run.py` re-verifies every leaf.
 
-For a leaf box B, the C⁰ Lohner integrator propagates B (exactly covered, as an affine set on
-{u = 0}) through the three legs of F. The box is excluded when one of these holds:
+For a leaf box B, the C⁰ Lohner integrator propagates B × Π (exactly covered, as an affine set on
+{u = 0} in the 5-dimensional state space) through the three legs of F. The box is excluded when one of
+these holds:
 
 * a sign condition or a priori bound of §2.2 fails for the whole set at some leg (at y↑: u ∈ [0, ln M]
   and z ∈ [1, M]; at z↓: u ≤ 0 and y ∈ [1, M]; at x↑: y ≤ 1 and z ≤ 1); or
@@ -183,9 +196,9 @@ For a leaf box B, the C⁰ Lohner integrator propagates B (exactly covered, as a
 
 When a leg fails or the image is not yet disjoint, the propagated set is split (up to depth 2).
 
-598 leaf boxes are excluded. If a recorded leaf does not verify on the checking machine, `run.py`
-subdivides it further (bounded depth); in the reference run, 14 such extra pieces were needed. A box
-inside D or C_E is skipped only after checking that inclusion.
+634 leaf boxes are excluded, each together with all (b, c) ∈ Π. If a recorded leaf does not verify on
+the checking machine, `run.py` subdivides it further (bounded depth); in the reference run, 14 such extra
+pieces were needed. A box inside D or C_E is skipped only after checking that inclusion.
 
 ### Conclusion
 
@@ -218,7 +231,10 @@ The coefficients are computed by recurrences in ball arithmetic, with gradients 
   z_{k+1} = c(E_k − z_k)/(k+1). E = e^u follows from E′ = u′E:
   E_{k+1} = Σ_j (j+1)u_{j+1}E_{k−j}/(k+1), with E_0 = exp(u_0) enclosed.
 * **Blown-up system.** The same, with the product ε v1 v2 as a Cauchy product.
-* **Parameters.** b = c = 2/5 is a ball that contains 2/5.
+* **Parameters.** b and c are state variables (b′ = c′ = 0), so the far system is 5-dimensional
+  (u, y, z, b, c) and the blown-up system is 6-dimensional (v1, v2, v3, ε, b, c). The products b(z − y)
+  and c(e^u − z) are Cauchy products with a constant series. Their gradients include ∂/∂b and ∂/∂c,
+  which the C¹ map on D needs.
 * **Check.** The two series were checked against each other (ε = 1), and the crossing enclosures
   against float RK4 runs.
 
@@ -263,19 +279,23 @@ which is why the far region is subdivided.
 
 ## 5. How the trees were found (not part of the proof)
 
-The cell grid, D and the corner arcs come from adaptive runs at b = c = 2/5. Those runs printed the
+The cell grid, D and the corner arcs come from adaptive runs over the box Π. Those runs printed the
 leaf boxes, and `run.py` replays the same split rule (`far_split`, `near_split`). The trees only
 choose which boxes to test, so a wrong tree can make the run fail but cannot make it pass.
 
 ## Limits
 
-* The theorem is for a single point (b, c) = (2/5, 2/5) of the normalized parameter plane, that is,
-  a 3-dimensional family of κ. It is not proved for the whole region b + c < 1.
-* The method is not specific to (2/5, 2/5): other rational (b, c) need new trees. At b = c = 3/10 the
-  same exclusions worked on the boxes tried, but a full cover did not fit the 10-minute budget (the
-  far region needs more, smaller boxes there).
-* A proof over a parameter box would take b and c as balls of positive radius and the a priori
-  constants at the worst corner. That is not done here.
+* The theorem is for the small box Π = [1999/5000, 2001/5000]² of the normalized parameter plane. That
+  is an open set of κ, but it is not the whole region b + c < 1.
+* **Larger boxes.** With b and c as states, a larger box needs a larger D: the fixed point moves by about
+  1.25 per unit of b and of c. It also needs finer pieces for the C¹ bound. For
+  [0.3995, 0.4005]² the bound on ‖DP‖ exceeded 1 with 6 × 6 pieces.
+* **Other parameters.** Other (b, c) need new trees. At b = c = 3/10 the same exclusions worked on the
+  boxes tried, but a full cover did not fit the 10-minute budget, because the far region needs more,
+  smaller boxes there.
+* **Covering the whole region.** Covering b + c < 1 by such boxes is a matter of computing time away from
+  the Hopf line b + c = 1, but near that line the cycle shrinks to E and a different local argument
+  would be needed.
 
 ## References
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Certificate: the normalized Wilhelm-Heinrich system X' = X(1-Y), Y' = b(Z-Y), Z' = c(X-Z)
-with b = c = 2/5 has exactly one periodic orbit.  See README.md.  Single file (python -I).
+with b, c in [1999/5000, 2001/5000] has exactly one periodic orbit.  See README.md.  Single file (python -I).
 """
 
 # ===================================================================================================
@@ -211,7 +211,9 @@ def binv_point(Bm):
 import numpy as np
 
 
-PAR = {'b': Ball.rational(2, 5), 'c': Ball.rational(2, 5)}
+# b and c are state variables (series_far_p, series_near_p); PAR only records the box
+PAR = {'b': Ball.rational(1999, 5000).union(Ball.rational(2001, 5000)),
+       'c': Ball.rational(1999, 5000).union(Ball.rational(2001, 5000))}
 SIGN = [1.0]     # +1: forward time, -1: the time-reversed field (used for backward integration)
 
 
@@ -252,10 +254,17 @@ def add(am, ar, bm, br, sign=1.0):
 
 
 def series(y0, N, grad=True):
-    if y0.m.shape[0] == 4:
+    d = y0.m.shape[0]
+    if d == 4:
         out = series_near(y0, N, grad)
-    else:
+    elif d == 3:
         out = series_far(y0, N, grad)
+    elif d == 5:
+        out = series_far_p(y0, N, grad)
+    elif d == 6:
+        out = series_near_p(y0, N, grad)
+    else:
+        raise ValueError('dimension')
     if SIGN[0] < 0:
         # time reversal: the k-th Taylor coefficient of the reversed solution is (-1)^k y_k (exact)
         out.m[1::2] = -out.m[1::2]
@@ -344,6 +353,74 @@ def series_far(y0, N, grad=True):
         m = Km[k, 0] * gm
         r = (np.abs(Km[k, 0]) * gr + Kr[k, 0] * np.abs(gm) + Kr[k, 0] * gr + U * np.abs(m)) * _fac(6) + ETA
         Em[k + 1] = m; Er[k + 1] = r
+    return Ball(Sm, Sr)
+
+
+# ---------------------------------------------------------------------------------------------------
+# Parameter-extended systems: b and c are state variables with b' = c' = 0, so that the dependence of
+# the flow on (b, c) is propagated affinely by the Lohner method (no wrapping from parameter balls).
+# ---------------------------------------------------------------------------------------------------
+def series_far_p(y0, N, grad=True):
+    """Ball (N+1, 5, G): (u, Y, Z, b, c), u' = 1 - Y, Y' = b (Z - Y), Z' = c (e^u - Z), b' = c' = 0.
+    G = 6 if grad else 1."""
+    d = 5
+    G = d + 1 if grad else 1
+    Sm = np.zeros((N + 1, d, G)); Sr = np.zeros((N + 1, d, G))
+    Em = np.zeros((N + 1, G)); Er = np.zeros((N + 1, G))
+    Wm = np.zeros((N + 1, G)); Wr = np.zeros((N + 1, G))
+    Sm[0, :, 0] = y0.m; Sr[0, :, 0] = y0.r
+    if grad:
+        Sm[0, :, 1:] = np.eye(d)
+    e0 = bexp(Ball(np.array([y0.m[0]]), np.array([y0.r[0]])))
+    Em[0, 0] = float(e0.m[0]); Er[0, 0] = float(e0.r[0])
+    if grad:
+        Em[0, 1] = float(e0.m[0]); Er[0, 1] = float(e0.r[0])
+    bm = Sm[0, 3:4].copy(); br = Sr[0, 3:4].copy()      # (1, G)
+    cm = Sm[0, 4:5].copy(); cr = Sr[0, 4:5].copy()
+    zero = np.zeros(G)
+    for k in range(N):
+        inv = Ball.rational(1, k + 1)
+        am = np.stack([zero, Sm[k, 2], Em[k]]); ar = np.stack([zero, Sr[k, 2], Er[k]])
+        if k == 0:
+            am[0, 0] = 1.0
+        b2m = np.stack([Sm[k, 1], Sm[k, 1], Sm[k, 2]]); b2r = np.stack([Sr[k, 1], Sr[k, 1], Sr[k, 2]])
+        Dm, Dr = add(am, ar, b2m, b2r, -1.0)
+        Wm[k] = Dm[0]; Wr[k] = Dr[0]
+        m_, r_ = scal(inv, Dm[0], Dr[0]); Sm[k + 1, 0] = m_; Sr[k + 1, 0] = r_
+        pm, pr = gdot(bm, br, Dm[1:2], Dr[1:2])
+        m_, r_ = scal(inv, pm, pr); Sm[k + 1, 1] = m_; Sr[k + 1, 1] = r_
+        pm, pr = gdot(cm, cr, Dm[2:3], Dr[2:3])
+        m_, r_ = scal(inv, pm, pr); Sm[k + 1, 2] = m_; Sr[k + 1, 2] = r_
+        gm, gr = gdot(Wm[:k + 1], Wr[:k + 1], Em[k::-1], Er[k::-1])
+        m_, r_ = scal(inv, gm, gr); Em[k + 1] = m_; Er[k + 1] = r_
+    return Ball(Sm, Sr)
+
+
+def series_near_p(y0, N, grad=True):
+    """Ball (N+1, 6, G): (v1, v2, v3, eps, b, c), v1' = -v2 - eps v1 v2, v2' = b (v3 - v2),
+    v3' = c (v1 - v3), eps' = b' = c' = 0.  G = 7 if grad else 1."""
+    d = 6
+    G = d + 1 if grad else 1
+    Sm = np.zeros((N + 1, d, G)); Sr = np.zeros((N + 1, d, G))
+    Sm[0, :, 0] = y0.m; Sr[0, :, 0] = y0.r
+    if grad:
+        Sm[0, :, 1:] = np.eye(d)
+    em = Sm[0, 3:4].copy(); er = Sr[0, 3:4].copy()
+    bm = Sm[0, 4:5].copy(); br = Sr[0, 4:5].copy()
+    cm = Sm[0, 5:6].copy(); cr = Sr[0, 5:6].copy()
+    Wm = np.zeros((N + 1, G)); Wr = np.zeros((N + 1, G))     # W_k = eps v1_k
+    for k in range(N):
+        inv = Ball.rational(1, k + 1)
+        m_, r_ = gdot(em, er, Sm[k, 0:1], Sr[k, 0:1]); Wm[k] = m_; Wr[k] = r_
+        pm, pr = gdot(Wm[:k + 1], Wr[:k + 1], Sm[k::-1, 1], Sr[k::-1, 1])     # [t^k] eps v1 v2
+        dm, dr = add(-Sm[k, 1], Sr[k, 1], pm, pr, -1.0)
+        m_, r_ = scal(inv, dm, dr); Sm[k + 1, 0] = m_; Sr[k + 1, 0] = r_
+        dm, dr = add(Sm[k, 2], Sr[k, 2], Sm[k, 1], Sr[k, 1], -1.0)
+        pm, pr = gdot(bm, br, dm[None], dr[None])
+        m_, r_ = scal(inv, pm, pr); Sm[k + 1, 1] = m_; Sr[k + 1, 1] = r_
+        dm, dr = add(Sm[k, 0], Sr[k, 0], Sm[k, 2], Sr[k, 2], -1.0)
+        pm, pr = gdot(cm, cr, dm[None], dr[None])
+        m_, r_ = scal(inv, pm, pr); Sm[k + 1, 2] = m_; Sr[k + 1, 2] = r_
     return Ball(Sm, Sr)
 
 # ===================================================================================================
@@ -1088,10 +1165,17 @@ def box_set(center, free, rad):
     return LSet.from_box(np.array(center, float), C, Ball(np.zeros(len(free)), np.array(rad, float)), C1=False)
 
 
+PB = None    # parameter box (lo, hi) of floats for b and c (both), or None for the point PAR
+
+
 def box_cover(y0, y1, z0, z1):
-    """Affine set on {u = 0} containing the closed box [y0, y1] x [z0, z1] (float endpoints)."""
-    bm = Ball.from_interval(np.array([y0, z0]), np.array([y1, z1]))
-    return box_set([0.0, float(bm.m[0]), float(bm.m[1])], [1, 2], [float(bm.r[0]), float(bm.r[1])])
+    """Affine set on {u = 0} containing the closed box [y0, y1] x [z0, z1] (float endpoints); with a
+    parameter box PB, the state is (u, y, z, b, c) and the set also covers b, c in [PB[0], PB[1]]."""
+    if PB is None:
+        bm = Ball.from_interval(np.array([y0, z0]), np.array([y1, z1]))
+        return box_set([0.0, float(bm.m[0]), float(bm.m[1])], [1, 2], [float(bm.r[0]), float(bm.r[1])])
+    bm = Ball.from_interval(np.array([y0, z0, PB[0], PB[0]]), np.array([y1, z1, PB[1], PB[1]]))
+    return box_set([0.0] + [float(v) for v in bm.m], [1, 2, 3, 4], [float(v) for v in bm.r])
 
 
 def pattern_violated(leg, lo, hi):
@@ -1141,6 +1225,9 @@ import numpy as np
 
 
 
+PBN = [None]   # parameter box (lo, hi) for b and c, or None
+
+
 def arc_set(s0, s1, e0, e1):
     """Arc parameter s in [0,2]: s<=1: (v2, v3) = (-1, -s); s>=1: (v2, v3) = (-(2-s), -1). v1 = 0."""
     if s0 < 1.0 < s1:
@@ -1152,7 +1239,12 @@ def arc_set(s0, s1, e0, e1):
         c0 = [0.0, -1.0, -sm, em]; C = np.array([[0, 0], [0, 0], [-1.0, 0], [0, 1.0]])
     else:
         c0 = [0.0, -(2 - sm), -1.0, em]; C = np.array([[0, 0], [1.0, 0], [0, 0], [0, 1.0]])
-    return LSet.from_box(np.array(c0), C, Ball(np.zeros(2), np.array([sr, er])), C1=False)
+    if PBN[0] is None:
+        return LSet.from_box(np.array(c0), C, Ball(np.zeros(2), np.array([sr, er])), C1=False)
+    pb = Ball.from_interval(np.array([PBN[0][0]]), np.array([PBN[0][1]]))
+    Cp = np.zeros((6, 4)); Cp[:4, :2] = C; Cp[4, 2] = 1.0; Cp[5, 3] = 1.0
+    c0 = c0 + [float(pb.m[0]), float(pb.m[0])]
+    return LSet.from_box(np.array(c0), Cp, Ball(np.zeros(4), np.array([sr, er, float(pb.r[0]), float(pb.r[0])])), C1=False)
 
 
 def arc_box(s0, s1):
@@ -1191,7 +1283,7 @@ def arc_excluded(integ, s0, s1, e0, e1):
     return bool(hi[1] < b[0] or lo[1] > b[1] or hi[2] < b[2] or lo[2] > b[3])
 
 # Subdivision trees found offline (preorder; N = split, L = leaf to verify, S = box inside D or the corner)
-FAR_TREE = {"0,0": "NNNLLNLLNNLLNLL", "0,1": "NNNLLNLLNNLLNLL", "0,2": "NNNLLLNNLLNLL", "0,3": "NNLLNNLLL", "0,4": "NNLLNLL", "0,5": "NNLLNLL", "0,6": "NNLLNLL", "0,7": "NNLLNLL", "1,0": "NNNNLLNLLNNNLLNLLNNLLNNLNLLNLLNNLLNLNLL", "1,1": "NNNNLLNLNNLLNLNLNLLNNLNLNLNLNNLNNLLLLNNNLLNLLNNLNNLLLNLLNNNLLNSNNNLLLLNNLLNNNNLNNLNLLLLLNNNNNNNLLLNLLLNNLLLLL", "1,2": "NNNLLNLLNNLLNLL", "1,3": "NNNLLLNNLLL", "1,4": "NNLLNLL", "1,5": "NNLLNLL", "1,6": "NNLLNLL", "1,7": "NNLLNLL", "2,0": "NNNLLNNLLLNNLLNLL", "2,1": "NNNNNLLNNLLLNLLNNNLLLNNLLLNNLLNLL", "2,2": "NNNLLNLLNNLLNLL", "2,3": "NNNLLLNNLLL", "2,4": "NNLLNLL", "2,5": "NNLLNLL", "2,6": "NNLLNLL", "2,7": "NNLLNLL", "3,0": "NNNLLNLLNNLLNLL", "3,1": "NNNLLNLLNNLLNLL", "3,2": "NNNLLNLLNNLLNLL", "3,3": "NNNLLNLLNNLLNLL", "3,4": "NNLLNNLLNLL", "3,5": "NNLLNLL", "3,6": "NNLLNLL", "3,7": "NNLLNLL", "4,0": "NNLNLLNLNLL", "4,1": "NNNLLNLLNNLLNLL", "4,2": "NNNLLNLLNNLLNLL", "4,3": "NNNLLNLLNNLLNLL", "4,4": "NNNLLNLLNNLLNLL", "4,5": "NNNLLLNNLLNLL", "4,6": "NNNLLNLLNLL", "4,7": "NNLLNLL", "5,0": "NNLNLLNNLLNLL", "5,1": "NNNLLNLLNNLLNLL", "5,2": "NNNLLNLLNNLLNLL", "5,3": "NNNLLNLLNNLLNLL", "5,4": "NNNLLNLLNNLLNLL", "5,5": "NNNLLNLLNNLLNLL", "5,6": "NNNLLNLLNNLLNLL", "5,7": "NNNLLNLLNNLLNLL", "6,0": "NNNLNLLNNLLNLLL", "6,1": "NNNNLLNLLNNLLNLLL", "6,2": "NNNNLLNLLNNLLNLLL", "6,3": "NNNNLLNLLNNLLNLLL", "6,4": "NNNNLLNLLNNLLNLLNLL", "6,5": "NNNNLLNLNLLNNLNLLNNLLNLLNLL", "6,6": "NNNNNLLNLLNNLNLLNLNLLNNLLNNLLNLLNNLLS", "6,7": "NNNNLNLLNLNLLNNNLLNLNLLNNLLNNLLNLLS", "7,0": "NNNLLNLLNNLLNLL", "7,1": "NNNLLNLLNNLLNLL", "7,2": "NNNLLNLLNNLLNLNLL", "7,3": "NNNLLNLLNNLNLLNNLLNNLLNLL", "7,4": "NNNNLLNLLNNLLNLNLLNNNNLLLNNLLNLLNNNLLNLLNNLLNLL", "7,5": "NNNNLNLLNLNLLNNNLLNLLNNLLNLLNNNNLLNLLNNLLLNNNLLLNNNLLNLNLLL", "7,6": "NNNNNLLNLLNNLLNNLLNLLNNNNLLNNLLNLLNNNLLNLLNLLNNLNNLLNLLNNLLNNLLNLLS", "7,7": "S"}
+FAR_TREE = {"0,0": "NNNLLNLLNNLLNLL", "0,1": "NNNLLNLLNNLLNLL", "0,2": "NNNLLNLLNNLLNLL", "0,3": "NNNLLNLLNNLLNLL", "0,4": "NNNLLLNNLLL", "0,5": "NNLLNLL", "0,6": "NNLLNLL", "0,7": "NNLLNLL", "1,0": "NNNNLNLLNLLNNNLLNLLNNLLNNLNLLNLLNNLLNLNLL", "1,1": "NNNNLLNNLLNNLLNLNNLLNLNLLNNLNLNLNLNNLNNLLNLLLNNNLLNLLNNNLLNNLNLLLNLLNNNLLNSNNNNLLLLLNNNLLLNNNNLNNNLLNLLLLLNNNNNNNLLLNLLLNNLLLLL", "1,2": "NNNLLNLLNNLLNLL", "1,3": "NNNLLLNNLLL", "1,4": "NNLLNLL", "1,5": "NNLLNLL", "1,6": "NNLLNLL", "1,7": "NNLLNLL", "2,0": "NNNLLNNLLLNNLLNLL", "2,1": "NNNNNLLNNLLLNLLNNNLLLNNLLLNNLLNNLLL", "2,2": "NNNLLNLLNNNLLNLLNLL", "2,3": "NNNLLLNNLLNLL", "2,4": "NNLLNLL", "2,5": "NNLLNLL", "2,6": "NNLLNLL", "2,7": "NNLLNLL", "3,0": "NNNLLNLLNNLLNLL", "3,1": "NNNLLNLLNNLLNLL", "3,2": "NNNLLNLLNNLLNLL", "3,3": "NNNLLNLLNNLLNLL", "3,4": "NNNLLLNNLLNLL", "3,5": "NNLLNLL", "3,6": "NNLLNLL", "3,7": "NNLLNLL", "4,0": "NNNLLNLLNNLLNLL", "4,1": "NNNLLNLLNNLLNLL", "4,2": "NNNLLNLLNNLLNLL", "4,3": "NNNLLNLLNNLLNLL", "4,4": "NNNLLNLLNNLLNLL", "4,5": "NNNLLNLLNNLLNLL", "4,6": "NNNLLNLLNLL", "4,7": "NNLLNNLLNLL", "5,0": "NNNLLNLLNNLLNLL", "5,1": "NNNLLNLLNNLLNLL", "5,2": "NNNLLNLLNNLLNLL", "5,3": "NNNLLNLLNNLLNLL", "5,4": "NNNLLNLLNNLLNLL", "5,5": "NNNLLNLLNNLLNLL", "5,6": "NNNLLNLNLLNNLLNLL", "5,7": "NNNLLNLLNNLLNLL", "6,0": "NNNNLLNLLNNLLNLLL", "6,1": "NNNNLLNLLNNLLNLLL", "6,2": "NNNNLLNLLNNLLNLLL", "6,3": "NNNNLLNLLNNLLNLLL", "6,4": "NNNNLLNLLNNLLNLLNLL", "6,5": "NNNNLLNNLLNLLNNNLLNLLNNLLNLLNLL", "6,6": "NNNNNLLNLLNNLNLLNLNLLNNLLNNLLNLLNNLLS", "6,7": "NNNNLNLLNLNLLNNNLLNLNLLNNLLNNLLNLLS", "7,0": "NNNLLNLLNNLLNLL", "7,1": "NNNLLNLLNNLLNLL", "7,2": "NNNLLNLLNNLNLLNLNLL", "7,3": "NNNLLNLNLLNNNLLNLNLLNNLNLLNNLLNLL", "7,4": "NNNNLLNLLNNLLNNLLNLLNNNNLLLNNLLNLLNNNLLNLLNNLLNLL", "7,5": "NNNNLNLLNNLLNLLNNNLLNLLNNLLNLLNNNNLLNLLNNLLLNNNLLLNNLNLNLLL", "7,6": "NNNNNLLNLLNLNLNLLNNNNLLNNLLNLLNNLNLLNLNLLNNLNNLLNLLNNLNLLNNLLNLLS", "7,7": "S"}
 NEAR_TREE = {"0,0": "L", "0,1": "L", "0,10": "L", "0,11": "L", "0,12": "L", "0,13": "L", "0,14": "L", "0,15": "L", "0,16": "L", "0,17": "L", "0,18": "L", "0,19": "L", "0,2": "L", "0,20": "L", "0,21": "L", "0,22": "L", "0,23": "L", "0,24": "L", "0,25": "L", "0,26": "L", "0,27": "L", "0,28": "L", "0,29": "L", "0,3": "L", "0,30": "L", "0,31": "L", "0,32": "L", "0,33": "L", "0,34": "L", "0,35": "L", "0,36": "L", "0,37": "L", "0,38": "L", "0,39": "L", "0,4": "L", "0,40": "L", "0,41": "L", "0,42": "L", "0,43": "L", "0,44": "L", "0,45": "L", "0,46": "L", "0,47": "L", "0,48": "L", "0,49": "L", "0,5": "L", "0,6": "L", "0,7": "L", "0,8": "L", "0,9": "L", "1,0": "L", "1,1": "L", "1,10": "L", "1,11": "L", "1,12": "L", "1,13": "L", "1,14": "L", "1,15": "L", "1,16": "L", "1,17": "L", "1,18": "L", "1,19": "L", "1,2": "L", "1,20": "L", "1,21": "L", "1,22": "L", "1,23": "L", "1,24": "L", "1,25": "L", "1,26": "L", "1,27": "L", "1,28": "L", "1,29": "L", "1,3": "L", "1,30": "L", "1,31": "L", "1,32": "L", "1,33": "L", "1,34": "L", "1,35": "L", "1,36": "L", "1,37": "L", "1,38": "L", "1,39": "L", "1,4": "L", "1,40": "L", "1,41": "L", "1,42": "L", "1,43": "L", "1,44": "L", "1,45": "L", "1,46": "L", "1,47": "L", "1,48": "L", "1,49": "L", "1,5": "L", "1,6": "L", "1,7": "L", "1,8": "L", "1,9": "L", "2,0": "L", "2,1": "L", "2,10": "L", "2,11": "L", "2,12": "L", "2,13": "L", "2,14": "L", "2,15": "L", "2,16": "L", "2,17": "L", "2,18": "L", "2,19": "L", "2,2": "L", "2,20": "L", "2,21": "L", "2,22": "L", "2,23": "L", "2,24": "L", "2,25": "L", "2,26": "L", "2,27": "L", "2,28": "L", "2,29": "L", "2,3": "L", "2,30": "L", "2,31": "L", "2,32": "L", "2,33": "L", "2,34": "L", "2,35": "L", "2,36": "L", "2,37": "L", "2,38": "L", "2,39": "L", "2,4": "L", "2,40": "L", "2,41": "L", "2,42": "L", "2,43": "L", "2,44": "L", "2,45": "L", "2,46": "L", "2,47": "L", "2,48": "L", "2,49": "L", "2,5": "L", "2,6": "L", "2,7": "L", "2,8": "L", "2,9": "L", "3,0": "L", "3,1": "L", "3,10": "L", "3,11": "L", "3,12": "L", "3,13": "L", "3,14": "L", "3,15": "L", "3,16": "L", "3,17": "L", "3,18": "L", "3,19": "L", "3,2": "L", "3,20": "L", "3,21": "L", "3,22": "L", "3,23": "L", "3,24": "L", "3,25": "L", "3,26": "L", "3,27": "L", "3,28": "L", "3,29": "L", "3,3": "L", "3,30": "L", "3,31": "L", "3,32": "L", "3,33": "L", "3,34": "L", "3,35": "L", "3,36": "L", "3,37": "L", "3,38": "L", "3,39": "L", "3,4": "L", "3,40": "L", "3,41": "L", "3,42": "L", "3,43": "L", "3,44": "L", "3,45": "L", "3,46": "L", "3,47": "L", "3,48": "L", "3,49": "L", "3,5": "L", "3,6": "L", "3,7": "L", "3,8": "L", "3,9": "L"}
 
 # =====================================================================================================
@@ -1209,12 +1301,19 @@ def log(*a):
 
 
 # ---- constants and their exact checks --------------------------------------------------------------
-B_Q = Fraction(2, 5); C_Q = Fraction(2, 5)
-SIGMA_STAR = B_Q * C_Q / ((1 + B_Q) * (1 + C_Q))        # y/x > sigma* on every periodic orbit
-RHO_STAR = C_Q / (1 + C_Q)                               # z/x > rho*
-M_EXACT = 1 / SIGMA_STAR                                 # x, y, z < M
-SIG = 0.0816                     # lower y-edge of the region Q on Sigma_x_up (<= sigma*)
-RHO = 0.2857                     # lower z-edge (<= rho*)
+# Parameter box: b and c each range independently over [P_LO, P_HI].  b and c are state variables of the
+# integrated systems (b' = c' = 0), so every enclosure below holds for each (b, c) in the box.
+P_LO = Fraction(1999, 5000); P_HI = Fraction(2001, 5000)
+PB_F = (float(np.nextafter(float(P_LO), -1.0)), float(np.nextafter(float(P_HI), 2.0)))   # outward floats
+assert Fraction(PB_F[0]) <= P_LO and Fraction(PB_F[1]) >= P_HI
+PB = PB_F; PBN[0] = PB_F
+# the a priori constants are monotone in (b, c); take the worst corner b = c = P_LO
+SIGMA_STAR = P_LO * P_LO / ((1 + P_LO) * (1 + P_LO))     # y/x > sigma*(b,c) >= SIGMA_STAR
+RHO_STAR = P_LO / (1 + P_LO)                             # z/x > rho*(c) >= RHO_STAR
+M_EXACT = 1 / SIGMA_STAR                                 # x, y, z < 1/sigma*(b,c) <= M_EXACT
+M = 12.2588; LNM = float(np.log(M)) + 1e-9               # used by the leg clips (checked below)
+SIG = 0.0815                     # lower y-edge of the region Q on Sigma_x_up (<= SIGMA_STAR)
+RHO = 0.2856                     # lower z-edge (<= RHO_STAR)
 E0 = 0.125                       # corner {1 - E0 <= y, z <= 1} is handled in blown-up coordinates
 P_STAR = (0.2854912920463335, 0.39114729059396225)     # approximate fixed point (y, z) on Sigma_x_up
 RD = 0.003
@@ -1226,7 +1325,7 @@ SHELLS = [0.0, 0.03125, 0.0625, 0.09375, 0.125]
 
 
 def check_constants():
-    assert PAR['b'].lo() <= 0.4 <= PAR['b'].hi() and PAR['c'].lo() <= 0.4 <= PAR['c'].hi()
+    assert P_HI + P_LO == Fraction(4, 5) and P_LO + P_LO + 1 > 0 and 2 * P_HI < 1   # b + c < 1 on the box
     assert Fraction(SIG) <= SIGMA_STAR and Fraction(RHO) <= RHO_STAR
     assert Fraction(M) >= M_EXACT
     mpmath.mp.prec = 200
@@ -1347,15 +1446,16 @@ def contraction(n=4):
     ye = [K[0] + (K[1] - K[0]) * k / n for k in range(n + 1)]; ye[0] = K[0]; ye[n] = K[1]
     ze = [K[2] + (K[3] - K[2]) * k / n for k in range(n + 1)]; ze[0] = K[2]; ze[n] = K[3]
     lo = np.array([np.inf, np.inf]); hi = -lo; q = 0.0; tlo = np.inf; thi = 0.0
-    Cm = np.array([[0, 0], [1.0, 0], [0, 1.0]])
+    Cm = np.zeros((5, 4)); Cm[1, 0] = Cm[2, 1] = Cm[3, 2] = Cm[4, 3] = 1.0
     for i in range(n):
         for j in range(n):
-            bm = Ball.from_interval(np.array([ye[i], ze[j]]), np.array([ye[i + 1], ze[j + 1]]))
-            S = LSet.from_box(np.array([0.0, bm.m[0], bm.m[1]]), Cm, Ball(np.zeros(2), bm.r.copy()), C1=True)
+            bm = Ball.from_interval(np.array([ye[i], ze[j], PB[0], PB[0]]), np.array([ye[i + 1], ze[j + 1], PB[1], PB[1]]))
+            S = LSet.from_box(np.array([0.0, bm.m[0], bm.m[1], bm.m[2], bm.m[3]]), Cm, Ball(np.zeros(4), bm.r.copy()), C1=True)
             res = poincare(integC, S, 0, 0.0, sg=1.0, tmax=100)
             P = res['P']; DP = res['DP']
-            lo = np.minimum(lo, P.lo()[1:]); hi = np.maximum(hi, P.hi()[1:])
-            A = (np.abs(DP.m[1:, 1:]) + DP.r[1:, 1:]) * (1 + 8 * U)
+            lo = np.minimum(lo, P.lo()[1:3]); hi = np.maximum(hi, P.hi()[1:3])
+            # derivative of (y, z) -> P(y, z; b, c) at fixed (b, c): the (y, z) block of DP
+            A = (np.abs(DP.m[1:3, 1:3]) + DP.r[1:3, 1:3]) * (1 + 8 * U)
             q = max(q, float(np.max(A.sum(axis=1) * (1 + 8 * U))))
     inside_D = bool(lo[0] > K[0] and hi[0] < K[1] and lo[1] > K[2] and hi[1] < K[3])
     return inside_D, q, lo, hi, (tlo, thi)
